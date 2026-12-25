@@ -473,6 +473,7 @@ private fun HistoryScreen(onBack: () -> Unit) {
 @Composable
 private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
     val context = LocalContext.current
+    val installAllowUnknown = stringResource(R.string.install_allow_unknown)
     val scope = rememberCoroutineScope()
     var refresh by remember { mutableStateOf(0) }
     var installTarget by remember { mutableStateOf<ReceivedItem?>(null) }
@@ -599,9 +600,7 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
                         val message = withContext(Dispatchers.IO) {
                             runCatching {
                                 if (!AppInstaller.canRequestInstalls(context)) {
-                                    throw IllegalStateException(
-                                        context.getString(R.string.install_allow_unknown)
-                                    )
+                                    throw IllegalStateException(installAllowUnknown)
                                 }
                                 if (item.name.endsWith(".apks", true)) {
                                     val bundle = AppInstaller.extractBundle(context, item.uri)
