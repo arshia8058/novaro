@@ -1,0 +1,57 @@
+name: Release prerelease APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK packages
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0"
+      - name: Fetch Gradle wrapper jar
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            curl -fsSL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v9.6.0/gradle/wrapper/gradle-wrapper.jar
+          fi
+          chmod +x gradlew
+      - name: Run tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+      - name: Assemble minified release APK
+        run: ./gradlew :app:assembleRelease --stacktrace
+      - name: Prepare APK and checksums
+        run: |
+          ls -lh app/build/outputs/apk/release/
+          cp app/build/outputs/apk/release/app-release.apk novaro-0.1.0.apk
+          sha256sum novaro-0.1.0.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -lh novaro-0.1.0.apk
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > release-notes.md <<'NOTES'
+          ## Novaro 0.1.0 — first test build (prerelease)
+
+          **Send at nova speed. No internet needed.**
+
+          Offline Android file transfer: apps/games (base + split APKs), photos, video, music, documents, folders and large files over local Wi-Fi, with QR/manual pairing, encrypted sessions, resume and SHA-256 verification. No ads, no accounts, no cloud.
+
+          ### Honest status
+          - The transfer protocol is tested with real loopback socket tests in CI (multi-file, 32 MiB streaming, resume from partial, hash-mismatch detection, wrong pairing code rejection, receiver rejection, cancel).
+          - This APK is a minified/R8 release build, but it is **debug-signed** (no release key yet), so it is a test build, not a store/stable build.
+          - It has **not yet been tested between two real phones**. Wi-Fi Direct and hotspot paths are implemented but not verified on hardware. Please test and report issues.
+          - Android cannot transfer another app's private data; only APK files are sent. Installation always needs your confirmation.
+
+          ### Install
+          Download `novaro-0.1.0.apk`, allow installs from your browser/files app, and install on both phones. Verify with `SHA256SUMS.txt`.
+          NOTES
+          gh release create v0.1.0-test novaro-0.1.0.apk SHA256SUMS.txt --prerelease --title "Novaro 0.1.0 test build" --notes-file release-notes.md || gh release upload v0.1.0-test novaro-0.1.0.apk SHA256SUMS.txt --clobber
