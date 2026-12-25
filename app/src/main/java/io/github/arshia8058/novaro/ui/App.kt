@@ -25,8 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowDownward
-import androidx.compose.material.icons.automirrored.filled.ArrowUpward
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
@@ -336,8 +336,8 @@ private fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (entry.direction == "send") Icons.AutoMirrored.Filled.ArrowUpward
-                            else Icons.AutoMirrored.Filled.ArrowDownward,
+                            if (entry.direction == "send") Icons.Filled.ArrowUpward
+                            else Icons.Filled.ArrowDownward,
                             contentDescription = null,
                             tint = if (entry.ok) NovaroColors.Neon else NovaroColors.Error,
                             modifier = Modifier.size(18.dp),
@@ -423,8 +423,8 @@ private fun HistoryScreen(onBack: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                if (entry.direction == "send") Icons.AutoMirrored.Filled.ArrowUpward
-                                else Icons.AutoMirrored.Filled.ArrowDownward,
+                                if (entry.direction == "send") Icons.Filled.ArrowUpward
+                                else Icons.Filled.ArrowDownward,
                                 contentDescription = null,
                                 tint = if (entry.ok) NovaroColors.Neon else NovaroColors.Error,
                             )

@@ -212,7 +212,7 @@ fun ReceiveScreen(
                                 subtitle = when {
                                     direct.connected && direct.isGroupOwner ->
                                         "Group owner · ${direct.groupOwnerAddress ?: ""}:$NOVARO_PORT"
-                                    direct.message != null -> direct.message
+                                    direct.message != null -> direct.message ?: ""
                                     else -> stringResource(R.string.receive_direct_sub)
                                 },
                                 actionLabel = stringResource(R.string.receive_direct),
@@ -507,9 +507,10 @@ fun DevicesScreen(
                         text = stringResource(R.string.devices_direct_discover),
                         onClick = { TransferManager.directManager().discoverPeers() },
                     )
-                    if (direct.message != null) {
+                    val directMessage = direct.message
+                    if (directMessage != null) {
                         Spacer(Modifier.size(6.dp))
-                        Text(direct.message, color = NovaroColors.Warning, style = MaterialTheme.typography.bodySmall)
+                        Text(directMessage, color = NovaroColors.Warning, style = MaterialTheme.typography.bodySmall)
                     }
                     if (direct.connected) {
                         Spacer(Modifier.size(6.dp))
