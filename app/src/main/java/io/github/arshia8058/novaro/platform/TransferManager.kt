@@ -1,5 +1,7 @@
 package io.github.arshia8058.novaro.platform
 
+import android.annotation.SuppressLint
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -602,6 +604,7 @@ class TransferService : Service() {
             }
         }
 
+        @SuppressLint("MissingPermission") // POST_NOTIFICATIONS requested in UI; notify is best-effort
         fun updateNotification(context: Context, state: TransferUiState) {
             runCatching {
                 createChannel(context)

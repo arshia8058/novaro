@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import androidx.documentfile.provider.DocumentFile
 import io.github.arshia8058.novaro.core.Hashing
 import io.github.arshia8058.novaro.core.IncomingSink
@@ -146,6 +147,7 @@ class ReceivedSink(
     private fun mediaStoreRelativePath(relativeDir: String): String =
         if (relativeDir.isEmpty()) "Download/Novaro/" else "Download/Novaro/$relativeDir/"
 
+    @RequiresApi(29)
     private fun commitToMediaStore(file: ManifestFile, part: File): String {
         val resolver = context.contentResolver
         val existing = findExisting(file)
@@ -272,6 +274,7 @@ object ReceivedManager {
         }.sortedByDescending { it.modifiedMillis }
     }
 
+    @RequiresApi(29)
     private fun listMediaStore(context: Context): List<ReceivedItem> {
         val items = mutableListOf<ReceivedItem>()
         runCatching {

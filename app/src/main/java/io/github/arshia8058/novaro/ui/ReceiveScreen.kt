@@ -1,5 +1,7 @@
 package io.github.arshia8058.novaro.ui
 
+import android.annotation.SuppressLint
+
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -772,6 +774,7 @@ fun TransferScreen(
 // QR scanner (Camera2 + ZXing decode; no extra dependencies)
 // ---------------------------------------------------------------------------
 
+@SuppressLint("MissingPermission") // caller requests CAMERA permission first
 @Composable
 fun QrScannerView(onResult: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -829,7 +832,6 @@ fun QrScannerView(onResult: (String) -> Unit, modifier: Modifier = Modifier) {
                             }
                         }, handler)
 
-                        @Suppress("MissingPermission")
                         manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
                             override fun onOpened(camera: CameraDevice) {
                                 cameraDevice = camera
