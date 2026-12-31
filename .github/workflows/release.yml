@@ -30,18 +30,20 @@ jobs:
       - name: Prepare APK and checksums
         run: |
           ls -lh app/build/outputs/apk/release/
-          cp app/build/outputs/apk/release/app-release.apk novaro-0.1.0.apk
-          sha256sum novaro-0.1.0.apk > SHA256SUMS.txt
+          cp app/build/outputs/apk/release/app-release.apk novaro-0.1.1.apk
+          sha256sum novaro-0.1.1.apk > SHA256SUMS.txt
           cat SHA256SUMS.txt
-          ls -lh novaro-0.1.0.apk
+          ls -lh novaro-0.1.1.apk
       - name: Publish prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat > release-notes.md <<'NOTES'
-          ## Novaro 0.1.0 — first test build (prerelease)
+          ## Novaro 0.1.1 — UI redesign + debug fixes (prerelease)
 
           **Send at nova speed. No internet needed.**
+
+          This build replaces the dark neon UI with a plain Material 3 look (light by default, follows system dark mode), a simple new icon, and crash-path debug fixes. Functionality is unchanged.
 
           Offline Android file transfer: apps/games (base + split APKs), photos, video, music, documents, folders and large files over local Wi-Fi, with QR/manual pairing, encrypted sessions, resume and SHA-256 verification. No ads, no accounts, no cloud.
 
@@ -52,6 +54,6 @@ jobs:
           - Android cannot transfer another app's private data; only APK files are sent. Installation always needs your confirmation.
 
           ### Install
-          Download `novaro-0.1.0.apk`, allow installs from your browser/files app, and install on both phones. Verify with `SHA256SUMS.txt`.
+          Download `novaro-0.1.1.apk`, allow installs from your browser/files app, and install on both phones. Verify with `SHA256SUMS.txt`.
           NOTES
-          gh release create v0.1.0-test novaro-0.1.0.apk SHA256SUMS.txt --prerelease --title "Novaro 0.1.0 test build" --notes-file release-notes.md || gh release upload v0.1.0-test novaro-0.1.0.apk SHA256SUMS.txt --clobber
+          gh release create v0.1.1-test novaro-0.1.1.apk SHA256SUMS.txt --prerelease --title "Novaro 0.1.1 test build" --notes-file release-notes.md || gh release upload v0.1.1-test novaro-0.1.1.apk SHA256SUMS.txt --clobber

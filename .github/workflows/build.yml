@@ -37,23 +37,25 @@ jobs:
           name: novaro-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-      # First green build on main publishes the v0.1.0-test prerelease once.
+      # First green build on main publishes the v0.1.1-test prerelease once.
       # Later pushes skip this because the release already exists.
-      - name: Publish v0.1.0-test prerelease (once)
+      - name: Publish v0.1.1-test prerelease (once)
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v0.1.0-test >/dev/null 2>&1; then
-            echo "v0.1.0-test already exists; skipping"
+          if gh release view v0.1.1-test >/dev/null 2>&1; then
+            echo "v0.1.1-test already exists; skipping"
             exit 0
           fi
-          cp app/build/outputs/apk/release/app-release.apk novaro-0.1.0.apk
-          sha256sum novaro-0.1.0.apk > SHA256SUMS.txt
+          cp app/build/outputs/apk/release/app-release.apk novaro-0.1.1.apk
+          sha256sum novaro-0.1.1.apk > SHA256SUMS.txt
           cat > release-notes.md <<'NOTES'
-          ## Novaro 0.1.0 — first test build (prerelease)
+          ## Novaro 0.1.1 — UI redesign + debug fixes (prerelease)
 
           **Send at nova speed. No internet needed.**
+
+          This build replaces the dark neon UI with a plain Material 3 look (light by default, follows system dark mode), a simple new icon, and crash-path debug fixes. Functionality is unchanged.
 
           Offline Android file transfer: apps/games (base + split APKs), photos, video, music, documents, folders and large files over local Wi-Fi, with QR/manual pairing, encrypted sessions, resume and SHA-256 verification. No ads, no accounts, no cloud.
 
@@ -64,6 +66,6 @@ jobs:
           - Android cannot transfer another app's private data; only APK files are sent. Installation always needs your confirmation.
 
           ### Install
-          Download `novaro-0.1.0.apk`, allow installs from your browser/files app, and install on both phones. Verify with `SHA256SUMS.txt`.
+          Download `novaro-0.1.1.apk`, allow installs from your browser/files app, and install on both phones. Verify with `SHA256SUMS.txt`.
           NOTES
-          gh release create v0.1.0-test novaro-0.1.0.apk SHA256SUMS.txt --prerelease --title "Novaro 0.1.0 test build" --notes-file release-notes.md
+          gh release create v0.1.1-test novaro-0.1.1.apk SHA256SUMS.txt --prerelease --title "Novaro 0.1.1 test build" --notes-file release-notes.md
