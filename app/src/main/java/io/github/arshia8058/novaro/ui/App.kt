@@ -30,12 +30,12 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
@@ -46,6 +46,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
@@ -71,7 +73,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -248,35 +249,60 @@ private fun HomeScreen(
         }
     }
     Scaffold(
-        topBar = {
-            NovaroTopBar("Novaro") {
-                IconButton(onClick = { onNavigate(Screen.SETTINGS) }) {
-                    Icon(
-                        Icons.Filled.Settings,
-                        contentDescription = stringResource(R.string.nav_settings),
-                    )
-                }
+        topBar = { NovaroTopBar("Novaro") },
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = true,
+                    onClick = { },
+                    icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_home)) },
+                )
+                NavigationBarItem(
+                    selected = false,
+                    onClick = { onNavigate(Screen.HISTORY) },
+                    icon = { Icon(Icons.Filled.History, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_history)) },
+                )
+                NavigationBarItem(
+                    selected = false,
+                    onClick = { onNavigate(Screen.RECEIVED) },
+                    icon = { Icon(Icons.Filled.Download, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_received)) },
+                )
+                NavigationBarItem(
+                    selected = false,
+                    onClick = { onNavigate(Screen.SETTINGS) },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_settings)) },
+                )
+                NavigationBarItem(
+                    selected = false,
+                    onClick = { onNavigate(Screen.ABOUT) },
+                    icon = { Icon(Icons.Filled.Info, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_about)) },
+                )
             }
         },
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = 20.dp),
         ) {
-            Spacer(Modifier.size(8.dp))
+            Spacer(Modifier.size(24.dp))
             Text(
                 settings.deviceName,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Spacer(Modifier.size(16.dp))
+            Spacer(Modifier.size(28.dp))
 
             // The two main actions, side by side like other transfer apps.
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(
                     onClick = onSend,
-                    modifier = Modifier.weight(1f).height(96.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(112.dp),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(28.dp))
@@ -289,8 +315,8 @@ private fun HomeScreen(
                 }
                 OutlinedButton(
                     onClick = onReceive,
-                    modifier = Modifier.weight(1f).height(96.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(112.dp),
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(28.dp))
@@ -309,26 +335,13 @@ private fun HomeScreen(
                 style = MaterialTheme.typography.bodySmall,
             )
 
-            Spacer(Modifier.size(24.dp))
-            MenuRow(Icons.Filled.History, stringResource(R.string.nav_history)) {
-                onNavigate(Screen.HISTORY)
-            }
-            HorizontalDivider()
-            MenuRow(Icons.Filled.Download, stringResource(R.string.nav_received)) {
-                onNavigate(Screen.RECEIVED)
-            }
-            HorizontalDivider()
-            MenuRow(Icons.Filled.Settings, stringResource(R.string.nav_settings)) {
-                onNavigate(Screen.SETTINGS)
-            }
-            HorizontalDivider()
-            MenuRow(Icons.Filled.Info, stringResource(R.string.nav_about)) {
-                onNavigate(Screen.ABOUT)
-            }
-
             if (history.isNotEmpty()) {
-                Spacer(Modifier.size(24.dp))
-                Text(stringResource(R.string.history_title), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.size(36.dp))
+                Text(
+                    stringResource(R.string.history_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.size(4.dp))
                 history.forEach { entry ->
                     Row(
@@ -358,28 +371,6 @@ private fun HomeScreen(
             }
             Spacer(Modifier.size(24.dp))
         }
-    }
-}
-
-@Composable
-private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
-        )
-        Spacer(Modifier.size(16.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
