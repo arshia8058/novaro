@@ -5,6 +5,6 @@
         <item name="android:statusBarColor">#111411</item>
         <item name="android:navigationBarColor">#111411</item>
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <!-- windowLightNavigationBar needs API 27: see values-night-v27/themes.xml -->
     </style>
 </resources>

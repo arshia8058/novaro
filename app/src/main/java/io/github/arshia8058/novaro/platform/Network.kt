@@ -439,7 +439,9 @@ class WifiDirectManager(context: Context) {
         if (ch != null) {
             runCatching { manager.removeGroup(ch, null) }
             runCatching { manager.stopPeerDiscovery(ch, null) }
-            runCatching { ch.close() }
+            // Channel.close() was added in API 27; on API 26 dropping the
+            // reference after removeGroup/stopPeerDiscovery is all we can do.
+            if (Build.VERSION.SDK_INT >= 27) runCatching { ch.close() }
         }
         channel = null
         receiver?.let { runCatching { appContext.unregisterReceiver(it) } }

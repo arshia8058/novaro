@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Novaro" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#111411</item>
+        <item name="android:statusBarColor">#111411</item>
+        <item name="android:navigationBarColor">#111411</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>
