@@ -56,7 +56,12 @@ class ReceivedSink(
 
     private fun partFile(file: ManifestFile): File {
         val safeName = file.name.replace(Regex("[^A-Za-z0-9._-]+"), "_").take(80)
-        return File(stagingDir, "${file.sha256.take(16)}-$safeName.part")
+        // Include the relative path so the same file sent from two folders
+        // does not collide in staging; stable across sessions for resume.
+        val pathKey = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("${file.relativePath}/${file.name}".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }.take(12)
+        return File(stagingDir, "${file.sha256.take(16)}-$pathKey-$safeName.part")
     }
 
     override fun existingPartSize(file: ManifestFile): Long =

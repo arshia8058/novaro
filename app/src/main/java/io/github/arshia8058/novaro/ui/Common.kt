@@ -77,10 +77,10 @@ fun NovaroTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composab
         },
         actions = { actions() },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = NovaroColors.Background,
-            titleContentColor = NovaroColors.TextPrimary,
-            navigationIconContentColor = NovaroColors.TextPrimary,
-            actionIconContentColor = NovaroColors.TextPrimary,
+            containerColor = MaterialTheme.colorScheme.background,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+            actionIconContentColor = MaterialTheme.colorScheme.onSurface,
         ),
     )
 }
@@ -88,14 +88,14 @@ fun NovaroTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composab
 @Composable
 fun LoadingBox() {
     Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = NovaroColors.Neon)
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
     }
 }
 
 @Composable
 fun EmptyBox(text: String) {
     Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = NovaroColors.TextSecondary, style = MaterialTheme.typography.bodyMedium)
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -127,13 +127,13 @@ fun FileThumb(bitmap: Bitmap?, name: String, mimeType: String, size: Int = 48) {
         Box(
             Modifier.size(size.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(NovaroColors.SurfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 fileIconFor(name, mimeType),
                 contentDescription = null,
-                tint = NovaroColors.Neon,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size((size * 0.55).dp),
             )
         }
@@ -150,8 +150,8 @@ fun SelectableRow(
     thumb: @Composable () -> Unit,
 ) {
     Surface(
-        color = if (selected) NovaroColors.SurfaceVariant else NovaroColors.Surface,
-        shape = RoundedCornerShape(16.dp),
+        color = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth().clickable { onToggle() },
     ) {
         Row(
@@ -170,7 +170,7 @@ fun SelectableRow(
                 Text(
                     subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = NovaroColors.TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -179,20 +179,30 @@ fun SelectableRow(
                 checked = selected,
                 onCheckedChange = { onToggle() },
                 colors = CheckboxDefaults.colors(
-                    checkedColor = NovaroColors.Neon,
-                    checkmarkColor = NovaroColors.OnNeon,
-                    uncheckedColor = NovaroColors.TextSecondary,
+                    checkedColor = MaterialTheme.colorScheme.primary,
+                    checkmarkColor = MaterialTheme.colorScheme.onPrimary,
+                    uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
             )
         }
     }
 }
 
-/** Loads a bitmap off the main thread, keyed by [key]. Null while loading/failed. */
+private val bitmapCache = android.util.LruCache<String, Bitmap>(64)
+
+/** Loads a bitmap off the main thread, keyed by [key], with a small cache so
+ *  scrolling rows back into view does not re-decode icons/thumbnails. */
 @Composable
 fun rememberBitmap(key: Any?, loader: suspend () -> Bitmap?): Bitmap? {
-    val bitmap by produceState<Bitmap?>(initialValue = null, key) {
-        value = withContext(Dispatchers.IO) { runCatching { loader() }.getOrNull() }
+    val cacheKey = key?.toString()
+    val bitmap by produceState<Bitmap?>(
+        initialValue = cacheKey?.let { bitmapCache.get(it) }, key
+    ) {
+        if (value == null) {
+            value = withContext(Dispatchers.IO) { runCatching { loader() }.getOrNull() }
+            val loaded = value
+            if (cacheKey != null && loaded != null) bitmapCache.put(cacheKey, loaded)
+        }
     }
     return bitmap
 }
@@ -210,26 +220,38 @@ fun hasPermissions(context: Context, permissions: List<String>): Boolean =
 fun PermissionGate(
     permissions: List<String>,
     explanation: String,
+    anyOf: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    var granted by remember(permissions) { mutableStateOf(hasPermissions(context, permissions)) }
+    fun check(): Boolean =
+        if (anyOf) permissions.any {
+            ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
+        } else hasPermissions(context, permissions)
+    var granted by remember(permissions, anyOf) { mutableStateOf(check()) }
     var asked by remember(permissions) { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        granted = result.values.all { it } || hasPermissions(context, permissions)
+    ) {
+        granted = check()
         asked = true
     }
-    LaunchedEffect(permissions) {
-        granted = hasPermissions(context, permissions)
+    // Re-check when returning from system Settings where the user may have
+    // granted the permission manually.
+    val lifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, permissions, anyOf) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = check()
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
     }
     if (granted || permissions.isEmpty()) {
         content()
     } else {
         Surface(
-            color = NovaroColors.Surface,
-            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().padding(16.dp),
         ) {
             Column(Modifier.padding(18.dp)) {
@@ -238,12 +260,12 @@ fun PermissionGate(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.size(8.dp))
-                Text(explanation, color = NovaroColors.TextSecondary)
+                Text(explanation, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (asked) {
                     Spacer(Modifier.size(8.dp))
                     Text(
                         stringResource(R.string.permission_denied_note),
-                        color = NovaroColors.Warning,
+                        color = MaterialTheme.colorScheme.tertiary,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -285,6 +307,13 @@ object PermissionSets {
         Build.VERSION.SDK_INT >= 33 -> listOf(android.Manifest.permission.NEARBY_WIFI_DEVICES)
         else -> listOf(android.Manifest.permission.ACCESS_FINE_LOCATION)
     }
+
+    /** Saving to public Downloads on API 26-28 needs write access. */
+    fun legacyStorage(): List<String> =
+        if (Build.VERSION.SDK_INT <= 28) listOf(
+            android.Manifest.permission.READ_EXTERNAL_STORAGE,
+            android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+        ) else emptyList()
 
     fun notifications(): List<String> =
         if (Build.VERSION.SDK_INT >= 33) listOf(android.Manifest.permission.POST_NOTIFICATIONS)

@@ -95,17 +95,35 @@ object AppInstaller {
         val apks = mutableListOf<File>()
         val input = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("Could not open the app bundle")
+        // A bundle arrives from another phone: cap manifest size and total
+        // extracted bytes (zip-bomb guard), reject duplicate entry names.
+        val freeBytes = runCatching { dir.usableSpace }.getOrDefault(0L)
+        var extractedBytes = 0L
+        val seenNames = mutableSetOf<String>()
         ZipInputStream(input.buffered()).use { zip ->
             var entry = zip.nextEntry
             while (entry != null) {
                 val safeName = entry.name.substringAfterLast('/').substringAfterLast('\\')
                 when {
                     safeName == "manifest.json" -> {
-                        manifest = JSONObject(zip.readBytes().toString(Charsets.UTF_8))
+                        val bytes = zip.readNBytesCompat(64 * 1024)
+                        manifest = JSONObject(bytes.toString(Charsets.UTF_8))
                     }
                     safeName.endsWith(".apk", ignoreCase = true) -> {
+                        require(seenNames.add(safeName)) { "Duplicate entry in bundle: $safeName" }
                         val target = File(dir, safeName)
-                        FileOutputStream(target).use { output -> zip.copyTo(output, 128 * 1024) }
+                        FileOutputStream(target).use { output ->
+                            val buffer = ByteArray(128 * 1024)
+                            while (true) {
+                                val read = zip.read(buffer)
+                                if (read < 0) break
+                                extractedBytes += read
+                                require(freeBytes <= 0 || extractedBytes < freeBytes) {
+                                    "Not enough free space to extract this app"
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
                         apks.add(target)
                     }
                 }
@@ -157,6 +175,9 @@ object AppInstaller {
                 if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
             val pendingIntent = PendingIntent.getBroadcast(context, sessionId, intent, flags)
             session.commit(pendingIntent.intentSender)
+        } catch (e: Exception) {
+            runCatching { session.abandon() }
+            throw e
         } finally {
             runCatching { session.close() }
         }
@@ -166,12 +187,32 @@ object AppInstaller {
     /** Copies a single APK from a content URI to cache, then installs it. */
     fun installSingleApk(context: Context, uri: Uri, displayName: String): Int {
         val dir = File(context.cacheDir, "install-${System.currentTimeMillis()}").apply { mkdirs() }
-        val target = File(dir, displayName.ifBlank { "app.apk" })
+        val safeName = displayName.substringAfterLast('/').substringAfterLast('\\')
+            .ifBlank { "app.apk" }
+        val target = File(dir, safeName)
         val input = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("Could not open the APK")
         input.use { stream ->
             FileOutputStream(target).use { output -> stream.copyTo(output, 128 * 1024) }
         }
-        return installApkFiles(context, listOf(target))
+        try {
+            return installApkFiles(context, listOf(target))
+        } finally {
+            // PackageInstaller copied the bytes during openWrite.
+            runCatching { dir.deleteRecursively() }
+        }
     }
+}
+
+/** Reads at most [limit] bytes; throws if the entry is larger. */
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val read = read(buffer)
+        if (read < 0) break
+        require(out.size() + read <= limit) { "Bundle manifest is too large" }
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
 }

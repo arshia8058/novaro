@@ -41,6 +41,7 @@
     <string name="pick_folder">انتخاب پوشه</string>
     <string name="permission_needed">مجوز لازم است</string>
     <string name="permission_media_explain">نووارو برای نمایش عکس، ویدیو و موسیقی جهت ارسال به دسترسی رسانه نیاز دارد. فایل‌ها فقط وقتی خودت انتخابشان کنی خوانده می‌شوند.</string>
+    <string name="permission_storage_explain">در این نسخه اندروید، نووارو برای ذخیره فایل‌های دریافتی در Downloads/Novaro به دسترسی حافظه نیاز دارد.</string>
     <string name="permission_nearby_explain">برای پیدا کردن دستگاه‌های نزدیک و استفاده از Wi-Fi Direct و هات‌اسپات، مجوز Wi-Fi نزدیک لازم است. هیچ موقعیتی جمع‌آوری نمی‌شود.</string>
     <string name="permission_camera_explain">دوربین فقط برای اسکن کد QR گیرنده استفاده می‌شود.</string>
     <string name="permission_notifications_explain">اعلان‌ها پیشرفت انتقال را نشان می‌دهند و از همان‌جا می‌توانی انتقال را متوقف یا لغو کنی.</string>

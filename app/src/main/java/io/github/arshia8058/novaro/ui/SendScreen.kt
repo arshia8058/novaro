@@ -71,10 +71,10 @@ fun SendScreen(
     val totalSize = selection.values.sumOf { it.sizeBytes }
 
     Scaffold(
-        containerColor = NovaroColors.Background,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { NovaroTopBar(stringResource(R.string.home_send), onBack = onBack) },
         bottomBar = {
-            Surface(color = NovaroColors.Surface) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -116,10 +116,10 @@ fun SendScreen(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NovaroColors.Neon,
-                            selectedLabelColor = NovaroColors.OnNeon,
-                            containerColor = NovaroColors.Surface,
-                            labelColor = NovaroColors.TextSecondary,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
                     )
                 }
@@ -132,10 +132,10 @@ fun SendScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NovaroColors.Neon,
-                    unfocusedBorderColor = NovaroColors.Outline,
-                    focusedTextColor = NovaroColors.TextPrimary,
-                    unfocusedTextColor = NovaroColors.TextPrimary,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                 ),
             )
             when (tab) {
@@ -175,14 +175,14 @@ private fun AppsTab(
             Switch(
                 checked = gamesOnly,
                 onCheckedChange = { gamesOnly = it },
-                colors = SwitchDefaults.colors(checkedThumbColor = NovaroColors.OnNeon, checkedTrackColor = NovaroColors.Neon),
+                colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = MaterialTheme.colorScheme.primary),
             )
             Spacer(Modifier.size(16.dp))
             Text(stringResource(R.string.show_system_apps))
             Switch(
                 checked = showSystem,
                 onCheckedChange = { showSystem = it },
-                colors = SwitchDefaults.colors(checkedThumbColor = NovaroColors.OnNeon, checkedTrackColor = NovaroColors.Neon),
+                colors = SwitchDefaults.colors(checkedThumbColor = MaterialTheme.colorScheme.onPrimary, checkedTrackColor = MaterialTheme.colorScheme.primary),
             )
         }
         if (apps == null) {
@@ -253,6 +253,8 @@ private fun MediaTab(
     PermissionGate(
         permissions = permissions,
         explanation = stringResource(R.string.permission_media_explain),
+        // RECENT asks for images+video+audio; any one of them is enough.
+        anyOf = permissions.size > 1,
     ) {
         val itemsState by produceState<List<MediaItem>?>(initialValue = null, kind) {
             value = withContext(Dispatchers.IO) {
@@ -335,7 +337,8 @@ private fun FilesTab(
                             uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
                         )
                     }
-                    MediaRepository.describeUri(context, uri)?.toPicked()
+                    runCatching { MediaRepository.describeUri(context, uri) }
+                        .getOrNull()?.toPicked()
                 }
             }
             pickedDocuments = (pickedDocuments + described).distinctBy { it.key }
@@ -383,11 +386,33 @@ private fun FilesTab(
         }
         if (walking) LoadingBox()
 
-        // Documents from MediaStore (PDF/ZIP/APK/office) need media permission;
-        // manually picked files above always work without it.
+        // Manually picked files always work without media permission and
+        // stay visible/deselectable even if it is denied.
+        if (pickedDocuments.isNotEmpty()) {
+            LazyColumn(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(pickedDocuments, key = { it.key }) { picked ->
+                    SelectableRow(
+                        title = picked.name,
+                        subtitle = Format.size(picked.sizeBytes) +
+                            if (picked.relativeDir.isNotEmpty()) " · ${picked.relativeDir}" else "",
+                        selected = selection.containsKey(picked.key),
+                        onToggle = { onToggle(picked) },
+                    ) {
+                        FileThumb(null, picked.name, picked.mimeType)
+                    }
+                }
+            }
+            Spacer(Modifier.size(8.dp))
+        }
+
+        // Documents from MediaStore (PDF/ZIP/APK/office) need media permission.
         PermissionGate(
             permissions = PermissionSets.mediaAll(),
             explanation = stringResource(R.string.permission_media_explain),
+            anyOf = true,
         ) {
             val docsState by produceState<List<MediaItem>?>(initialValue = null) {
                 value = withContext(Dispatchers.IO) {
@@ -396,7 +421,9 @@ private fun FilesTab(
                 }
             }
             val docs = docsState
-            val all = (pickedDocuments + (docs?.map { it.toPicked() } ?: emptyList()))
+            val pickedKeys = pickedDocuments.map { it.key }.toSet()
+            val all = (docs?.map { it.toPicked() } ?: emptyList())
+                .filter { it.key !in pickedKeys }
                 .distinctBy { it.key }
                 .filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
             Column(Modifier.fillMaxSize()) {
@@ -405,7 +432,7 @@ private fun FilesTab(
                         Text(stringResource(R.string.select_all))
                     }
                 }
-                if (docs == null && pickedDocuments.isEmpty()) {
+                if (docs == null) {
                     LoadingBox()
                 } else if (all.isEmpty()) {
                     EmptyBox(stringResource(R.string.empty_list))

@@ -81,7 +81,11 @@ data class HistoryEntry(
 
 class HistoryStore(context: Context) {
     private val file = File(context.filesDir, "history.json")
-    private val lock = Any()
+
+    companion object {
+        // Shared across instances: transfer thread and UI both write history.
+        private val lock = Any()
+    }
 
     fun load(): List<HistoryEntry> = synchronized(lock) {
         runCatching {

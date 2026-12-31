@@ -1,7 +1,10 @@
 package io.github.arshia8058.novaro.platform
 
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.ConnectivityManager
@@ -65,7 +68,10 @@ data class ConnectInfo(
             val params = trimmed.substringAfter('?').split('&')
                 .mapNotNull {
                     val parts = it.split('=', limit = 2)
-                    if (parts.size == 2) parts[0] to dec(parts[1]) else null
+                    if (parts.size == 2) {
+                        // Malformed escapes in a scanned QR must not crash.
+                        runCatching { parts[0] to dec(parts[1]) }.getOrNull()
+                    } else null
                 }.toMap()
             val host = params["host"]?.takeIf { it.isNotBlank() } ?: return null
             val port = params["port"]?.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
@@ -280,6 +286,7 @@ class WifiDirectManager(context: Context) {
     private val appContext = context.applicationContext
     private val manager = appContext.getSystemService(WifiP2pManager::class.java)
     private var channel: WifiP2pManager.Channel? = null
+    private var receiver: BroadcastReceiver? = null
 
     private val _state = MutableStateFlow(DirectState())
     val state: StateFlow<DirectState> = _state
@@ -289,8 +296,51 @@ class WifiDirectManager(context: Context) {
             channel = runCatching {
                 manager.initialize(appContext, Looper.getMainLooper(), null)
             }.getOrNull()
+            if (channel != null) registerReceiver()
         }
         return channel
+    }
+
+    /**
+     * Peer/connection results arrive asynchronously via these broadcasts;
+     * without them discovery and connect never report anything.
+     */
+    private fun registerReceiver() {
+        if (receiver != null) return
+        val filter = IntentFilter().apply {
+            addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
+            addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
+        }
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION -> requestPeers()
+                    WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION ->
+                        requestConnectionInfo()
+                    WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION -> {
+                        val enabled = intent.getIntExtra(
+                            WifiP2pManager.EXTRA_WIFI_STATE,
+                            WifiP2pManager.WIFI_P2P_STATE_DISABLED,
+                        ) == WifiP2pManager.WIFI_P2P_STATE_ENABLED
+                        if (!enabled) {
+                            _state.value = _state.value.copy(
+                                connected = false,
+                                message = "Wi-Fi is off; turn it on to use Wi-Fi Direct",
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                appContext.registerReceiver(r, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                appContext.registerReceiver(r, filter)
+            }
+            receiver = r
+        }
     }
 
     private fun actionListener(onSuccess: () -> Unit, onFailure: (Int) -> Unit) =
@@ -330,7 +380,10 @@ class WifiDirectManager(context: Context) {
     }
 
     fun connect(peerAddress: String) {
-        val ch = ensureChannel() ?: return
+        val ch = ensureChannel() ?: run {
+            _state.value = _state.value.copy(message = "Wi-Fi Direct is not available on this device")
+            return
+        }
         val config = WifiP2pConfig().apply {
             deviceAddress = peerAddress
             wps.setup = android.net.wifi.WpsInfo.PBC
@@ -350,7 +403,10 @@ class WifiDirectManager(context: Context) {
 
     /** Receiver side: create a group so senders can join this device directly. */
     fun createGroup() {
-        val ch = ensureChannel() ?: return
+        val ch = ensureChannel() ?: run {
+            _state.value = _state.value.copy(message = "Wi-Fi Direct is not available on this device")
+            return
+        }
         runCatching {
             manager.createGroup(ch, actionListener(
                 onSuccess = { requestConnectionInfo() },
@@ -379,9 +435,15 @@ class WifiDirectManager(context: Context) {
     }
 
     fun disconnect() {
-        val ch = channel ?: return
-        runCatching { manager.removeGroup(ch, null) }
-        runCatching { manager.stopPeerDiscovery(ch, null) }
+        val ch = channel
+        if (ch != null) {
+            runCatching { manager.removeGroup(ch, null) }
+            runCatching { manager.stopPeerDiscovery(ch, null) }
+            runCatching { ch.close() }
+        }
+        channel = null
+        receiver?.let { runCatching { appContext.unregisterReceiver(it) } }
+        receiver = null
         _state.value = DirectState()
     }
 }
@@ -403,6 +465,7 @@ class HotspotManager(context: Context) {
     private val wifi = appContext.getSystemService(WifiManager::class.java)
     private val connectivity = appContext.getSystemService(ConnectivityManager::class.java)
     private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
+    @Volatile private var wantHotspot = false
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private val _state = MutableStateFlow(HotspotState())
@@ -411,13 +474,26 @@ class HotspotManager(context: Context) {
     @SuppressLint("MissingPermission")
     fun startHotspot() {
         if (reservation != null) return
+        wantHotspot = true
         runCatching {
             wifi.startLocalOnlyHotspot(
                 object : WifiManager.LocalOnlyHotspotCallback() {
                     override fun onStarted(res: WifiManager.LocalOnlyHotspotReservation) {
+                        if (!wantHotspot) {
+                            // Stopped before it finished starting.
+                            runCatching { res.close() }
+                            return
+                        }
                         reservation = res
                         val (ssid, password) = readCredentials(res)
-                        _state.value = HotspotState(active = true, ssid = ssid, password = password)
+                        _state.value = HotspotState(
+                            active = true,
+                            ssid = ssid,
+                            password = password,
+                            message = if (ssid == null || password == null) {
+                                "Hotspot is on but its name/password could not be read on this device; use the code and address instead"
+                            } else null,
+                        )
                     }
 
                     override fun onStopped() {
@@ -452,6 +528,7 @@ class HotspotManager(context: Context) {
     }
 
     fun stopHotspot() {
+        wantHotspot = false
         runCatching { reservation?.close() }
         reservation = null
         _state.value = HotspotState()

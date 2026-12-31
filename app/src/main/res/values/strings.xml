@@ -41,6 +41,7 @@
     <string name="pick_folder">Pick folder</string>
     <string name="permission_needed">Permission needed</string>
     <string name="permission_media_explain">Novaro needs media access to list your photos, videos and music for sending. Files are only read when you select them.</string>
+    <string name="permission_storage_explain">On this Android version Novaro needs storage access to save received files into Downloads/Novaro.</string>
     <string name="permission_nearby_explain">Nearby Wi-Fi permission is needed to discover devices and use Wi-Fi Direct / hotspot. No location is collected.</string>
     <string name="permission_camera_explain">Camera is only used to scan the receiver QR code.</string>
     <string name="permission_notifications_explain">Notifications show transfer progress and let you pause or cancel from the notification shade.</string>

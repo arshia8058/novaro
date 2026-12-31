@@ -1,75 +1,71 @@
 package io.github.arshia8058.novaro.ui
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
- * Premium Dark + Neon Green, kept tasteful: near-black green-tinted surfaces,
- * one neon accent, no gradients or glow effects. Reads like a normal polished
- * consumer app.
+ * Ordinary Material 3 theme: light by default, follows the system dark
+ * setting, one plain green primary used for main actions only.
  */
-object NovaroColors {
-    val Background = Color(0xFF0A0F0D)
-    val Surface = Color(0xFF141A17)
-    val SurfaceVariant = Color(0xFF1C2420)
-    val Outline = Color(0xFF2A3530)
-    val Neon = Color(0xFF2EE66B)
-    val NeonDim = Color(0xFF1B8F43)
-    val OnNeon = Color(0xFF04150A)
-    val TextPrimary = Color(0xFFF2F5F3)
-    val TextSecondary = Color(0xFF9DB0A5)
-    val Error = Color(0xFFFF6B6B)
-    val Warning = Color(0xFFFFC24B)
-}
-
-private val NovaroColorScheme = darkColorScheme(
-    primary = NovaroColors.Neon,
-    onPrimary = NovaroColors.OnNeon,
-    primaryContainer = Color(0xFF12351F),
-    onPrimaryContainer = Color(0xFFB9F5CB),
-    secondary = NovaroColors.TextSecondary,
-    onSecondary = NovaroColors.Background,
-    background = NovaroColors.Background,
-    onBackground = NovaroColors.TextPrimary,
-    surface = NovaroColors.Surface,
-    onSurface = NovaroColors.TextPrimary,
-    surfaceVariant = NovaroColors.SurfaceVariant,
-    onSurfaceVariant = NovaroColors.TextSecondary,
-    outline = NovaroColors.Outline,
-    error = NovaroColors.Error,
-    onError = Color(0xFF2B0606),
+private val LightColors = lightColorScheme(
+    primary = Color(0xFF1B873B),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD9EFDD),
+    onPrimaryContainer = Color(0xFF0B3D1A),
+    secondary = Color(0xFF4C6353),
+    onSecondary = Color.White,
+    tertiary = Color(0xFF8A5A00),
+    onTertiary = Color.White,
+    background = Color.White,
+    onBackground = Color(0xFF1A1D1A),
+    surface = Color.White,
+    onSurface = Color(0xFF1A1D1A),
+    surfaceVariant = Color(0xFFE8ECE8),
+    onSurfaceVariant = Color(0xFF5A655C),
+    surfaceContainerLow = Color(0xFFF4F6F4),
+    outline = Color(0xFFC3CCC4),
+    error = Color(0xFFB3261E),
+    onError = Color.White,
 )
 
-private val NovaroTypography = Typography(
-    headlineMedium = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp),
-    titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp),
-    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 23.sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp),
-    labelLarge = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+private val DarkColors = darkColorScheme(
+    primary = Color(0xFF5CC97E),
+    onPrimary = Color(0xFF06280F),
+    primaryContainer = Color(0xFF14532A),
+    onPrimaryContainer = Color(0xFFC4EED0),
+    secondary = Color(0xFFB3CCB9),
+    onSecondary = Color(0xFF1E3524),
+    tertiary = Color(0xFFE8B34B),
+    onTertiary = Color(0xFF3A2A00),
+    background = Color(0xFF111411),
+    onBackground = Color(0xFFE6EAE6),
+    surface = Color(0xFF111411),
+    onSurface = Color(0xFFE6EAE6),
+    surfaceVariant = Color(0xFF2A2F2A),
+    onSurfaceVariant = Color(0xFFA9B3AA),
+    surfaceContainerLow = Color(0xFF1B1F1B),
+    outline = Color(0xFF3A403A),
+    error = Color(0xFFFF8A80),
+    onError = Color(0xFF3A0A06),
 )
 
 private val NovaroShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
 )
 
 @Composable
 fun NovaroTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = NovaroColorScheme,
-        typography = NovaroTypography,
+        colorScheme = if (isSystemInDarkTheme()) DarkColors else LightColors,
         shapes = NovaroShapes,
         content = content,
     )

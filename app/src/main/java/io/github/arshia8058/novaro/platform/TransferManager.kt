@@ -43,6 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -119,7 +120,18 @@ object TransferManager {
     private var directInstance: WifiDirectManager? = null
 
     fun init(context: Context) {
-        if (appContext == null) appContext = context.applicationContext
+        if (appContext == null) {
+            appContext = context.applicationContext
+            // Sweep cache leftovers from a previous process (bundles/installs).
+            scope.launch {
+                runCatching {
+                    val cache = context.cacheDir
+                    File(cache, "bundles").deleteRecursively()
+                    cache.listFiles { f -> f.name.startsWith("install-") }
+                        ?.forEach { it.deleteRecursively() }
+                }
+            }
+        }
     }
 
     private fun context(): Context = requireNotNull(appContext) { "TransferManager.init not called" }
@@ -141,14 +153,15 @@ object TransferManager {
             abis = Build.SUPPORTED_ABIS.toList(),
             appVersion = runCatching {
                 context().packageManager.getPackageInfo(context().packageName, 0).versionName
-            }.getOrNull() ?: "0.1.0",
+            }.getOrNull() ?: "0.1.1",
         )
     }
 
     // ------------------------------------------------------------------ send
 
     fun startSend(picked: List<PickedFile>, target: ConnectInfo) {
-        if (_state.value.isActive) return
+        if (picked.isEmpty()) return
+        if (_state.value.isActive || _state.value.phase == TransferPhase.LISTENING) return
         val ctx = context()
         val settings = SettingsStore(ctx).load()
         val transferControl = TransferControl()
@@ -173,6 +186,11 @@ object TransferManager {
                     }
                     val (net, error) = withTimeoutOrNull(40_000) { joined.await() }
                         ?: (null to "Timed out joining hotspot")
+                    if (transferControl.cancelled) {
+                        hotspotManager().leaveHotspot()
+                        update { it.copy(phase = TransferPhase.CANCELLED) }
+                        return@launch
+                    }
                     if (net == null) {
                         fail(error ?: "Could not join hotspot")
                         return@launch
@@ -182,6 +200,7 @@ object TransferManager {
 
                 update { it.copy(phase = TransferPhase.PREPARING) }
                 val bundles = mutableListOf<File>()
+                tempBundles = bundles
                 val outgoing = picked.map { pick ->
                     when {
                         pick.appPackage != null -> {
@@ -210,8 +229,6 @@ object TransferManager {
                         else -> throw IllegalStateException("Nothing to send for ${pick.name}")
                     }
                 }
-                tempBundles = bundles
-
                 val engine = SenderEngine(
                     connect = {
                         val socket = network?.socketFactory?.createSocket() ?: Socket()
@@ -235,7 +252,7 @@ object TransferManager {
             } finally {
                 tempBundles.forEach { runCatching { it.delete() } }
                 tempBundles = emptyList()
-                if (network != null) hotspotManager().leaveHotspot()
+                hotspotManager().leaveHotspot()
                 releaseWakeLock()
                 stopService(ctx)
             }
@@ -340,7 +357,7 @@ object TransferManager {
                     val result = engine.serveOnce()
                     releaseWakeLock()
                     if (transferControl.cancelled || socket.isClosed) break
-                    if (result.results.isNotEmpty() || result.error != null) {
+                    if (result.results.isNotEmpty()) {
                         recordHistory(result, "receive", requestFilesSnapshot(), requestSizesSnapshot())
                         update {
                             it.copy(
@@ -360,6 +377,8 @@ object TransferManager {
                 if (!transferControl.cancelled) fail(e.message ?: "Receive failed")
             } finally {
                 discoveryManager().unregister()
+                hotspotManager().stopHotspot()
+                directManager().disconnect()
                 runCatching { socket.close() }
                 if (serverSocket === socket) serverSocket = null
                 releaseWakeLock()
@@ -523,12 +542,13 @@ object TransferManager {
         update { it.copy(phase = TransferPhase.FAILED, error = message, paused = false) }
     }
 
-    private inline fun update(transform: (TransferUiState) -> TransferUiState) {
-        _state.value = transform(_state.value)
+    private fun update(transform: (TransferUiState) -> TransferUiState) {
+        _state.update(transform)
     }
 
     private fun acquireWakeLockIfEnabled(enabled: Boolean) {
         if (!enabled) return
+        releaseWakeLock()
         runCatching {
             val pm = context().getSystemService(PowerManager::class.java)
             wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "novaro:transfer").apply {
@@ -564,13 +584,14 @@ class TransferService : Service() {
         super.onCreate()
         createChannel(this)
         val notification = buildNotification(this, TransferManager.state.value)
-        runCatching {
+        val started = runCatching {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-        }
+        }.isSuccess
+        if (!started) stopSelf()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -579,8 +600,15 @@ class TransferService : Service() {
             ACTION_PAUSE -> TransferManager.pause()
             ACTION_RESUME -> TransferManager.resume()
         }
+        val phase = TransferManager.state.value.phase
+        if (phase == TransferPhase.IDLE || phase == TransferPhase.DONE ||
+            phase == TransferPhase.FAILED || phase == TransferPhase.CANCELLED
+        ) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
         updateNotification(this, TransferManager.state.value)
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     companion object {

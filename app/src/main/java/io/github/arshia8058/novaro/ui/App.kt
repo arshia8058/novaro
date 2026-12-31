@@ -35,15 +35,20 @@ import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -61,6 +66,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,9 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import io.github.arshia8058.novaro.R
 import io.github.arshia8058.novaro.data.AppSettings
@@ -102,12 +106,25 @@ object ShareIntake {
 @Composable
 fun NovaroApp() {
     val context = LocalContext.current
-    var screen by remember { mutableStateOf(Screen.HOME) }
+    var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     val selection = remember { mutableStateMapOf<String, PickedFile>() }
     val transferState by TransferManager.state.collectAsState()
     val installEvent by InstallEvents.last.collectAsState()
     val settingsStore = remember { SettingsStore(context) }
     var settings by remember { mutableStateOf(settingsStore.load()) }
+
+    // Ask for notification permission once; denial never blocks transfers,
+    // it only hides the progress notification.
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            !hasPermissions(context, PermissionSets.notifications())
+        ) {
+            notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     // Share-sheet intake.
     LaunchedEffect(Unit) {
@@ -147,7 +164,7 @@ fun NovaroApp() {
     }
 
     NovaroTheme {
-        Surface(color = NovaroColors.Background, modifier = Modifier.fillMaxSize()) {
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
             when (screen) {
                 Screen.HOME -> HomeScreen(
                     settings = settings,
@@ -230,151 +247,139 @@ private fun HomeScreen(
             runCatching { HistoryStore(context).load().take(4) }.getOrDefault(emptyList())
         }
     }
-    Scaffold(containerColor = NovaroColors.Background) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-        ) {
-            Spacer(Modifier.size(28.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Simple geometric N mark.
-                Surface(color = NovaroColors.SurfaceVariant, shape = RoundedCornerShape(14.dp)) {
-                    Text(
-                        "N",
-                        color = NovaroColors.Neon,
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
-                Spacer(Modifier.size(14.dp))
-                Column {
-                    Text("Novaro", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        stringResource(R.string.slogan),
-                        color = NovaroColors.TextSecondary,
-                        style = MaterialTheme.typography.bodySmall,
+    Scaffold(
+        topBar = {
+            NovaroTopBar("Novaro") {
+                IconButton(onClick = { onNavigate(Screen.SETTINGS) }) {
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = stringResource(R.string.nav_settings),
                     )
                 }
             }
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
             Spacer(Modifier.size(8.dp))
             Text(
                 settings.deviceName,
-                color = NovaroColors.TextSecondary,
-                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
             )
-            Spacer(Modifier.size(26.dp))
+            Spacer(Modifier.size(16.dp))
 
-            // Two big actions: the whole point of the home screen.
-            Button(
-                onClick = onSend,
-                modifier = Modifier.fillMaxWidth().height(104.dp),
-                shape = RoundedCornerShape(24.dp),
-            ) {
-                Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(34.dp))
-                Spacer(Modifier.size(14.dp))
-                Column {
-                    Text(stringResource(R.string.home_send), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    Text(stringResource(R.string.home_send_sub), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            Spacer(Modifier.size(14.dp))
-            Surface(
-                color = NovaroColors.Surface,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth().height(104.dp).clickable { onReceive() },
-            ) {
-                Row(
-                    Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+            // The two main actions, side by side like other transfer apps.
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onSend,
+                    modifier = Modifier.weight(1f).height(96.dp),
+                    shape = RoundedCornerShape(12.dp),
                 ) {
-                    Icon(
-                        Icons.Filled.Download,
-                        contentDescription = null,
-                        tint = NovaroColors.Neon,
-                        modifier = Modifier.size(34.dp),
-                    )
-                    Spacer(Modifier.size(14.dp))
-                    Column {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.Upload, contentDescription = null, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            stringResource(R.string.home_send),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = onReceive,
+                    modifier = Modifier.weight(1f).height(96.dp),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(28.dp))
+                        Spacer(Modifier.size(6.dp))
                         Text(
                             stringResource(R.string.home_receive),
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            stringResource(R.string.home_receive_sub),
-                            color = NovaroColors.TextSecondary,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.titleMedium,
                         )
                     }
                 }
             }
-            Spacer(Modifier.size(26.dp))
+            Spacer(Modifier.size(8.dp))
+            Text(
+                stringResource(R.string.home_send_sub) + " · " + stringResource(R.string.home_receive_sub),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Shortcut(Icons.Filled.History, stringResource(R.string.nav_history)) {
-                    onNavigate(Screen.HISTORY)
-                }
-                Shortcut(Icons.Filled.Download, stringResource(R.string.nav_received)) {
-                    onNavigate(Screen.RECEIVED)
-                }
-                Shortcut(Icons.Filled.Settings, stringResource(R.string.nav_settings)) {
-                    onNavigate(Screen.SETTINGS)
-                }
-                Shortcut(Icons.Filled.Info, stringResource(R.string.nav_about)) {
-                    onNavigate(Screen.ABOUT)
-                }
+            Spacer(Modifier.size(24.dp))
+            MenuRow(Icons.Filled.History, stringResource(R.string.nav_history)) {
+                onNavigate(Screen.HISTORY)
+            }
+            HorizontalDivider()
+            MenuRow(Icons.Filled.Download, stringResource(R.string.nav_received)) {
+                onNavigate(Screen.RECEIVED)
+            }
+            HorizontalDivider()
+            MenuRow(Icons.Filled.Settings, stringResource(R.string.nav_settings)) {
+                onNavigate(Screen.SETTINGS)
+            }
+            HorizontalDivider()
+            MenuRow(Icons.Filled.Info, stringResource(R.string.nav_about)) {
+                onNavigate(Screen.ABOUT)
             }
 
             if (history.isNotEmpty()) {
-                Spacer(Modifier.size(28.dp))
+                Spacer(Modifier.size(24.dp))
                 Text(stringResource(R.string.history_title), style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.size(10.dp))
+                Spacer(Modifier.size(4.dp))
                 history.forEach { entry ->
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             if (entry.direction == "send") Icons.Filled.ArrowUpward
                             else Icons.Filled.ArrowDownward,
                             contentDescription = null,
-                            tint = if (entry.ok) NovaroColors.Neon else NovaroColors.Error,
-                            modifier = Modifier.size(18.dp),
+                            tint = if (entry.ok) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp),
                         )
-                        Spacer(Modifier.size(10.dp))
+                        Spacer(Modifier.size(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(entry.fileName, maxLines = 1)
                             Text(
                                 "${entry.peerName} · ${Format.size(entry.sizeBytes)}",
-                                color = NovaroColors.TextSecondary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                     }
+                    HorizontalDivider()
                 }
             }
-            Spacer(Modifier.size(28.dp))
+            Spacer(Modifier.size(24.dp))
         }
     }
 }
 
 @Composable
-private fun Shortcut(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable { onClick() }.padding(8.dp),
+private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onClick() }.padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Surface(color = NovaroColors.Surface, shape = RoundedCornerShape(16.dp)) {
-            Icon(
-                icon,
-                contentDescription = label,
-                tint = NovaroColors.Neon,
-                modifier = Modifier.padding(14.dp).size(24.dp),
-            )
-        }
-        Spacer(Modifier.size(6.dp))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = NovaroColors.TextSecondary)
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.size(16.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -385,6 +390,7 @@ private fun Shortcut(icon: ImageVector, label: String, onClick: () -> Unit) {
 @Composable
 private fun HistoryScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var refresh by remember { mutableStateOf(0) }
     val history by produceState<List<io.github.arshia8058.novaro.data.HistoryEntry>>(initialValue = emptyList(), refresh) {
         value = withContext(Dispatchers.IO) {
@@ -392,13 +398,15 @@ private fun HistoryScreen(onBack: () -> Unit) {
         }
     }
     Scaffold(
-        containerColor = NovaroColors.Background,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             NovaroTopBar(stringResource(R.string.history_title), onBack = onBack) {
                 if (history.isNotEmpty()) {
                     TextButton(onClick = {
-                        HistoryStore(context).clear()
-                        refresh++
+                        scope.launch {
+                            withContext(Dispatchers.IO) { HistoryStore(context).clear() }
+                            refresh++
+                        }
                     }) {
                         Text(stringResource(R.string.action_clear))
                     }
@@ -417,7 +425,7 @@ private fun HistoryScreen(onBack: () -> Unit) {
             ) {
                 item { Spacer(Modifier.size(8.dp)) }
                 items(history, key = { it.id }) { entry ->
-                    Surface(color = NovaroColors.Surface, shape = RoundedCornerShape(16.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp)) {
                         Row(
                             Modifier.fillMaxWidth().padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -426,7 +434,7 @@ private fun HistoryScreen(onBack: () -> Unit) {
                                 if (entry.direction == "send") Icons.Filled.ArrowUpward
                                 else Icons.Filled.ArrowDownward,
                                 contentDescription = null,
-                                tint = if (entry.ok) NovaroColors.Neon else NovaroColors.Error,
+                                tint = if (entry.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                             )
                             Spacer(Modifier.size(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -439,19 +447,19 @@ private fun HistoryScreen(onBack: () -> Unit) {
                                         )
                                         append(" · ${entry.peerName} · ${Format.size(entry.sizeBytes)}")
                                     },
-                                    color = NovaroColors.TextSecondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 Text(
                                     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
                                         .format(Date(entry.timestampMillis)),
-                                    color = NovaroColors.TextSecondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 if (!entry.ok && entry.detail.isNotBlank()) {
                                     Text(
                                         entry.detail,
-                                        color = NovaroColors.Error,
+                                        color = MaterialTheme.colorScheme.error,
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 2,
                                     )
@@ -492,7 +500,7 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
     }
 
     Scaffold(
-        containerColor = NovaroColors.Background,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { NovaroTopBar(stringResource(R.string.received_title), onBack = onBack) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
@@ -509,7 +517,7 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
                     Format.size(items.sumOf { it.sizeBytes }),
                     if (free >= 0) Format.size(free) else "?",
                 ),
-                color = NovaroColors.TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.size(12.dp))
             if (items.isEmpty() && incomplete.isEmpty()) {
@@ -518,7 +526,7 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
             LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(items, key = { it.uri.toString() }) { item ->
                     val isApp = item.name.endsWith(".apk", true) || item.name.endsWith(".apks", true)
-                    Surface(color = NovaroColors.Surface, shape = RoundedCornerShape(16.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp)) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -529,7 +537,7 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
                                 Text(item.name, maxLines = 1)
                                 Text(
                                     "${Format.size(item.sizeBytes)} · ${item.locationLabel}",
-                                    color = NovaroColors.TextSecondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 1,
                                 )
@@ -539,7 +547,7 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
                                     Icon(
                                         Icons.Filled.InstallMobile,
                                         contentDescription = stringResource(R.string.action_install),
-                                        tint = NovaroColors.Neon,
+                                        tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
                             }
@@ -547,21 +555,21 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
                                 Icon(
                                     Icons.Filled.OpenInNew,
                                     contentDescription = stringResource(R.string.action_open),
-                                    tint = NovaroColors.TextSecondary,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             IconButton(onClick = { shareReceived(context, item) }) {
                                 Icon(
                                     Icons.Filled.Share,
                                     contentDescription = stringResource(R.string.action_share),
-                                    tint = NovaroColors.TextSecondary,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             IconButton(onClick = { deleteTarget = item }) {
                                 Icon(
                                     Icons.Filled.Delete,
                                     contentDescription = stringResource(R.string.action_delete),
-                                    tint = NovaroColors.TextSecondary,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -577,8 +585,8 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
                     }
                     items(incomplete, key = { it.first }) { (name, size) ->
                         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                            Text(name, Modifier.weight(1f), color = NovaroColors.TextSecondary, maxLines = 1)
-                            Text(Format.size(size), color = NovaroColors.TextSecondary)
+                            Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(Format.size(size), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -590,7 +598,7 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
     installTarget?.let { item ->
         AlertDialog(
             onDismissRequest = { installTarget = null },
-            containerColor = NovaroColors.Surface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             title = { Text(stringResource(R.string.install_warning_title)) },
             text = { Text("${item.name}\n\n${stringResource(R.string.install_warning_body)}") },
             confirmButton = {
@@ -604,7 +612,13 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
                                 }
                                 if (item.name.endsWith(".apks", true)) {
                                     val bundle = AppInstaller.extractBundle(context, item.uri)
-                                    AppInstaller.installApkFiles(context, bundle.apkFiles)
+                                    try {
+                                        AppInstaller.installApkFiles(context, bundle.apkFiles)
+                                    } finally {
+                                        // PackageInstaller copied the bytes already.
+                                        bundle.apkFiles.firstOrNull()?.parentFile
+                                            ?.let { runCatching { it.deleteRecursively() } }
+                                    }
                                 } else {
                                     AppInstaller.installSingleApk(context, item.uri, item.name)
                                 }
@@ -640,7 +654,7 @@ private fun ReceivedScreen(settings: AppSettings, onBack: () -> Unit) {
     deleteTarget?.let { item ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            containerColor = NovaroColors.Surface,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             title = { Text(stringResource(R.string.action_delete)) },
             text = { Text(item.name) },
             confirmButton = {
@@ -727,7 +741,7 @@ private fun SettingsScreen(
     }
 
     Scaffold(
-        containerColor = NovaroColors.Background,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { NovaroTopBar(stringResource(R.string.settings_title), onBack = onBack) },
     ) { padding ->
         Column(
@@ -742,12 +756,12 @@ private fun SettingsScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = NovaroColors.Neon,
-                    unfocusedBorderColor = NovaroColors.Outline,
-                    focusedTextColor = NovaroColors.TextPrimary,
-                    unfocusedTextColor = NovaroColors.TextPrimary,
-                    focusedLabelColor = NovaroColors.Neon,
-                    unfocusedLabelColor = NovaroColors.TextSecondary,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedLabelColor = MaterialTheme.colorScheme.primary,
+                    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
             )
             if (deviceName != settings.deviceName && deviceName.isNotBlank()) {
@@ -774,10 +788,10 @@ private fun SettingsScreen(
                         },
                         label = { Text(label) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NovaroColors.Neon,
-                            selectedLabelColor = NovaroColors.OnNeon,
-                            containerColor = NovaroColors.Surface,
-                            labelColor = NovaroColors.TextSecondary,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
                     )
                 }
@@ -797,10 +811,10 @@ private fun SettingsScreen(
                         onClick = { onSettingsChange(settings.copy(duplicatePolicy = policy)) },
                         label = { Text(stringResource(labelRes)) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = NovaroColors.Neon,
-                            selectedLabelColor = NovaroColors.OnNeon,
-                            containerColor = NovaroColors.Surface,
-                            labelColor = NovaroColors.TextSecondary,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
                     )
                 }
@@ -817,9 +831,9 @@ private fun SettingsScreen(
                 valueRange = 1f..5f,
                 steps = 3,
                 colors = SliderDefaults.colors(
-                    thumbColor = NovaroColors.Neon,
-                    activeTrackColor = NovaroColors.Neon,
-                    inactiveTrackColor = NovaroColors.SurfaceVariant,
+                    thumbColor = MaterialTheme.colorScheme.primary,
+                    activeTrackColor = MaterialTheme.colorScheme.primary,
+                    inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
                 ),
             )
 
@@ -840,7 +854,7 @@ private fun SettingsScreen(
             Spacer(Modifier.size(6.dp))
             Text(
                 settings.saveTreeUri ?: stringResource(R.string.settings_save_default),
-                color = NovaroColors.TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
             )
@@ -873,8 +887,8 @@ private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boo
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = NovaroColors.OnNeon,
-                checkedTrackColor = NovaroColors.Neon,
+                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
             ),
         )
     }
@@ -890,10 +904,10 @@ private fun AboutScreen(onBack: () -> Unit) {
     val version = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull() ?: "0.1.0"
+        }.getOrNull() ?: "0.1.1"
     }
     Scaffold(
-        containerColor = NovaroColors.Background,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { NovaroTopBar(stringResource(R.string.about_title), onBack = onBack) },
     ) { padding ->
         Column(
@@ -902,22 +916,24 @@ private fun AboutScreen(onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.size(24.dp))
-            Surface(color = NovaroColors.SurfaceVariant, shape = RoundedCornerShape(20.dp)) {
-                Text(
-                    "N",
-                    color = NovaroColors.Neon,
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 26.dp, vertical = 12.dp),
+            Surface(
+                color = MaterialTheme.colorScheme.primary,
+                shape = androidx.compose.foundation.shape.CircleShape,
+            ) {
+                Icon(
+                    Icons.Filled.SwapVert,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.padding(18.dp).size(36.dp),
                 )
             }
             Spacer(Modifier.size(16.dp))
-            Text("Novaro", style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.slogan), color = NovaroColors.TextSecondary)
+            Text("Novaro", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.slogan), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(8.dp))
             Text(
                 stringResource(R.string.about_version, version),
-                color = NovaroColors.TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.size(26.dp))
@@ -927,7 +943,7 @@ private fun AboutScreen(onBack: () -> Unit) {
             Spacer(Modifier.size(14.dp))
             Text(
                 stringResource(R.string.about_license),
-                color = NovaroColors.TextSecondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
             Spacer(Modifier.size(20.dp))

@@ -42,7 +42,7 @@ encrypted, authenticated session and SHA-256 verification of every file.
   pairing-code authentication against man-in-the-middle, explicit receiver
   acceptance before any data flows, executable-file warnings, and no
   auto-install.
-- **Persian (RTL) and English** UI, Premium Dark + Neon Green theme.
+- **Persian (RTL) and English** UI, clean Material 3 theme (light by default, follows system dark mode).
 - **History, received-files manager**, duplicate handling
   (rename/skip/overwrite), custom save folder, background transfers with a
   progress notification.

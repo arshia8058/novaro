@@ -146,7 +146,8 @@ object AppsRepository {
         )
 
         val bundleDir = File(context.cacheDir, "bundles").apply { mkdirs() }
-        val bundleFile = File(bundleDir, displayName)
+        // Unique on-disk name: two apps can share a label/version.
+        val bundleFile = File(bundleDir, "$packageName-${System.currentTimeMillis()}.apks")
         val manifestJson = JSONObject()
             .put("format", "novaro-apks-1")
             .put("packageName", meta.packageName)
@@ -166,7 +167,9 @@ object AppsRepository {
             zip.closeEntry()
             addFileToZip(zip, baseApk, "base.apk")
             splitFiles.forEach { split ->
-                if (split.canRead()) addFileToZip(zip, split, split.name)
+                // A silently dropped split makes an uninstallable bundle.
+                require(split.canRead()) { "Cannot read split APK: ${split.name}" }
+                addFileToZip(zip, split, split.name)
             }
         }
         return BuiltBundle(bundleFile, meta, displayName)

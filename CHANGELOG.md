@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.1-test (prerelease)
+
+- Redesigned UI to a plain Material 3 look: light theme by default following
+  the system dark setting, one ordinary green primary, standard top app bar,
+  side-by-side Send/Receive actions and simple menu rows. New plain
+  up/down-arrows app icon. No more dark neon theme.
+- Debug fixes from a crash-path audit: malformed QR codes no longer crash
+  the scanner; QR camera lifecycle hardened (no open-after-close, session/
+  surface released, decode throttled); wrong pairing code no longer kills
+  listening; Wi-Fi Direct now actually receives peer/connection updates;
+  hotspot and Direct group stop when receiving ends; foreground service no
+  longer resurrects after process death; notification permission is
+  requested; API 26-28 storage permission requested before receiving;
+  transfer file list is lazy (folder sends); thumbnails cached and smaller;
+  app-bundle extraction capped against zip bombs; cache copies cleaned up;
+  same-name files from different folders no longer collide in staging;
+  history writes properly locked; current screen survives process death.
+- Still a debug-signed prerelease; not yet tested between two real phones,
+  Wi-Fi Direct/hotspot not hardware-verified.
+
 ## 0.1.0-test (prerelease)
 
 First public test build.

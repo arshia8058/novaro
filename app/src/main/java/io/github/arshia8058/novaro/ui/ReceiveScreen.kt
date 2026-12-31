@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +61,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -97,6 +99,22 @@ fun ReceiveScreen(
     onBack: () -> Unit,
     onTransferStarted: () -> Unit,
 ) {
+    // API 26-28: received files go to public Downloads, which needs the
+    // storage permission before listening starts.
+    PermissionGate(
+        permissions = PermissionSets.legacyStorage(),
+        explanation = stringResource(R.string.permission_storage_explain),
+    ) {
+        ReceiveScreenContent(state, onBack, onTransferStarted)
+    }
+}
+
+@Composable
+private fun ReceiveScreenContent(
+    state: TransferUiState,
+    onBack: () -> Unit,
+    onTransferStarted: () -> Unit,
+) {
     val context = LocalContext.current
     val hotspot by TransferManager.hotspotManager().state.collectAsState()
     val direct by TransferManager.directManager().state.collectAsState()
@@ -116,7 +134,7 @@ fun ReceiveScreen(
     }
 
     Scaffold(
-        containerColor = NovaroColors.Background,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { NovaroTopBar(stringResource(R.string.receive_title), onBack = onBack) },
     ) { padding ->
         Column(
@@ -130,7 +148,7 @@ fun ReceiveScreen(
                     Spacer(Modifier.size(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
-                            color = NovaroColors.Neon,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
                         )
@@ -142,9 +160,14 @@ fun ReceiveScreen(
                     }
                     Spacer(Modifier.size(18.dp))
                     val payload = state.connectInfo?.toQrPayload()
-                    val qrBitmap = remember(payload) { payload?.let { QrCodes.bitmap(it) } }
+                    val qrBitmap by produceState<android.graphics.Bitmap?>(null, payload) {
+                        value = if (payload == null) null else
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                QrCodes.bitmap(payload)
+                            }
+                    }
                     if (qrBitmap != null) {
-                        Surface(color = androidx.compose.ui.graphics.Color.White, shape = RoundedCornerShape(20.dp)) {
+                        Surface(color = androidx.compose.ui.graphics.Color.White, shape = RoundedCornerShape(12.dp)) {
                             Image(
                                 bitmap = qrBitmap.asImageBitmap(),
                                 contentDescription = null,
@@ -154,15 +177,15 @@ fun ReceiveScreen(
                         Spacer(Modifier.size(14.dp))
                         Text(
                             stringResource(R.string.receive_scan_hint),
-                            color = NovaroColors.TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     } else {
-                        Surface(color = NovaroColors.Surface, shape = RoundedCornerShape(16.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp)) {
                             Text(
                                 stringResource(R.string.receive_no_wifi),
                                 Modifier.padding(16.dp),
-                                color = NovaroColors.Warning,
+                                color = MaterialTheme.colorScheme.tertiary,
                             )
                         }
                     }
@@ -170,7 +193,7 @@ fun ReceiveScreen(
                     if (state.pairingCode.isNotEmpty()) {
                         Text(
                             stringResource(R.string.receive_code_label),
-                            color = NovaroColors.TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Text(
@@ -178,13 +201,13 @@ fun ReceiveScreen(
                             fontSize = 32.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
-                            color = NovaroColors.Neon,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     if (state.listenHost != null) {
                         Text(
                             "${stringResource(R.string.receive_address_label)}: ${state.listenHost}:${state.listenPort}",
-                            color = NovaroColors.TextSecondary,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontFamily = FontFamily.Monospace,
                         )
                     }
@@ -196,7 +219,7 @@ fun ReceiveScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             OptionCard(
-                                icon = { Icon(Icons.Filled.WifiTethering, contentDescription = null, tint = NovaroColors.Neon) },
+                                icon = { Icon(Icons.Filled.WifiTethering, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                                 title = stringResource(R.string.receive_hotspot),
                                 subtitle = if (hotspot.active) {
                                     "${hotspot.ssid ?: ""} · ${hotspot.password ?: ""}"
@@ -209,7 +232,7 @@ fun ReceiveScreen(
                                 },
                             )
                             OptionCard(
-                                icon = { Icon(Icons.Filled.Wifi, contentDescription = null, tint = NovaroColors.Neon) },
+                                icon = { Icon(Icons.Filled.Wifi, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                                 title = stringResource(R.string.receive_direct),
                                 subtitle = when {
                                     direct.connected && direct.isGroupOwner ->
@@ -247,7 +270,7 @@ private fun OptionCard(
     actionLabel: String,
     onAction: () -> Unit,
 ) {
-    Surface(color = NovaroColors.Surface, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 icon()
@@ -255,7 +278,7 @@ private fun OptionCard(
                 Text(title, style = MaterialTheme.typography.titleMedium)
             }
             Spacer(Modifier.size(6.dp))
-            Text(subtitle, color = NovaroColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             Spacer(Modifier.size(10.dp))
             SecondaryButton(text = actionLabel, onClick = onAction)
         }
@@ -283,17 +306,17 @@ private fun IncomingDecision(state: TransferUiState) {
                 request.files.size,
                 Format.size(request.totalSize),
             ),
-            color = NovaroColors.TextSecondary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (hasExecutable) {
             Spacer(Modifier.size(12.dp))
-            Surface(color = NovaroColors.SurfaceVariant, shape = RoundedCornerShape(14.dp)) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
                 Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = NovaroColors.Warning)
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                     Spacer(Modifier.size(10.dp))
                     Text(
                         stringResource(R.string.incoming_executable_warning),
-                        color = NovaroColors.Warning,
+                        color = MaterialTheme.colorScheme.tertiary,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -308,7 +331,7 @@ private fun IncomingDecision(state: TransferUiState) {
                 val warnings = file.appMeta?.let {
                     AppsRepository.compatibilityWarnings(it, Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS.toList())
                 }.orEmpty()
-                Surface(color = NovaroColors.Surface, shape = RoundedCornerShape(14.dp)) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp)) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -320,8 +343,8 @@ private fun IncomingDecision(state: TransferUiState) {
                             Text(
                                 Format.size(file.size) +
                                     if (warnings.isNotEmpty()) " · ⚠ ${warnings.first()}" else "",
-                                color = if (warnings.isNotEmpty()) NovaroColors.Warning
-                                else NovaroColors.TextSecondary,
+                                color = if (warnings.isNotEmpty()) MaterialTheme.colorScheme.tertiary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -329,8 +352,8 @@ private fun IncomingDecision(state: TransferUiState) {
                             checked = selected[file.id] == true,
                             onCheckedChange = { selected[file.id] = it },
                             colors = CheckboxDefaults.colors(
-                                checkedColor = NovaroColors.Neon,
-                                checkmarkColor = NovaroColors.OnNeon,
+                                checkedColor = MaterialTheme.colorScheme.primary,
+                                checkmarkColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                         )
                     }
@@ -392,7 +415,7 @@ fun DevicesScreen(
     }
 
     Scaffold(
-        containerColor = NovaroColors.Background,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { NovaroTopBar(stringResource(R.string.devices_title), onBack = onBack) },
     ) { padding ->
         Column(
@@ -416,7 +439,7 @@ fun DevicesScreen(
                             ConnectInfo.parse(payload)?.let { onConnect(it) }
                         },
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-                            .clip(RoundedCornerShape(20.dp)),
+                            .clip(RoundedCornerShape(12.dp)),
                     )
                 }
                 TextButton(onClick = { scanning = false }) {
@@ -430,38 +453,38 @@ fun DevicesScreen(
             if (peers.isEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(
-                        color = NovaroColors.Neon, modifier = Modifier.size(16.dp), strokeWidth = 2.dp
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp), strokeWidth = 2.dp
                     )
                     Spacer(Modifier.size(10.dp))
                     Text(
                         stringResource(R.string.devices_searching),
-                        color = NovaroColors.TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Spacer(Modifier.size(6.dp))
                 Text(
                     stringResource(R.string.devices_none),
-                    color = NovaroColors.TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
                 peers.forEach { peer ->
                     Surface(
-                        color = NovaroColors.Surface,
-                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     ) {
                         Row(
                             Modifier.padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.PhoneAndroid, contentDescription = null, tint = NovaroColors.Neon)
+                            Icon(Icons.Filled.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.size(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(peer.name, style = MaterialTheme.typography.bodyLarge)
                                 Text(
                                     "${peer.host}:${peer.port}",
-                                    color = NovaroColors.TextSecondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontFamily = FontFamily.Monospace,
                                 )
@@ -477,7 +500,7 @@ fun DevicesScreen(
             }
             pendingPeer?.let { peer ->
                 Spacer(Modifier.size(12.dp))
-                Surface(color = NovaroColors.SurfaceVariant, shape = RoundedCornerShape(16.dp)) {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
                             "${peer.deviceName ?: peer.host} · ${stringResource(R.string.devices_code)}",
@@ -512,13 +535,13 @@ fun DevicesScreen(
                     val directMessage = direct.message
                     if (directMessage != null) {
                         Spacer(Modifier.size(6.dp))
-                        Text(directMessage, color = NovaroColors.Warning, style = MaterialTheme.typography.bodySmall)
+                        Text(directMessage, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
                     }
                     if (direct.connected) {
                         Spacer(Modifier.size(6.dp))
                         Text(
                             "Wi-Fi Direct: ${direct.groupOwnerAddress ?: ""}",
-                            color = NovaroColors.Neon,
+                            color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -527,7 +550,7 @@ fun DevicesScreen(
                             Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.PhoneAndroid, contentDescription = null, tint = NovaroColors.Neon)
+                            Icon(Icons.Filled.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.size(10.dp))
                             Text(peer.name, Modifier.weight(1f))
                             SecondaryButton(
@@ -587,12 +610,12 @@ private fun ManualField(
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         modifier = Modifier.fillMaxWidth(),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = NovaroColors.Neon,
-            unfocusedBorderColor = NovaroColors.Outline,
-            focusedTextColor = NovaroColors.TextPrimary,
-            unfocusedTextColor = NovaroColors.TextPrimary,
-            focusedLabelColor = NovaroColors.Neon,
-            unfocusedLabelColor = NovaroColors.TextSecondary,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
     )
 }
@@ -618,34 +641,38 @@ fun TransferScreen(
 ) {
     val progress = state.progress
     Scaffold(
-        containerColor = NovaroColors.Background,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = { NovaroTopBar(stringResource(R.string.transfer_title)) },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+          item {
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
             Spacer(Modifier.size(16.dp))
             val (icon, tint, titleRes) = when (state.phase) {
-                TransferPhase.DONE -> Triple(Icons.Filled.CheckCircle, NovaroColors.Neon, R.string.transfer_done)
-                TransferPhase.FAILED -> Triple(Icons.Filled.Error, NovaroColors.Error, R.string.transfer_failed)
-                TransferPhase.CANCELLED -> Triple(Icons.Filled.Error, NovaroColors.Warning, R.string.transfer_cancelled)
-                TransferPhase.PREPARING -> Triple(Icons.Filled.Wifi, NovaroColors.Neon, R.string.transfer_preparing)
-                TransferPhase.CONNECTING -> Triple(Icons.Filled.Wifi, NovaroColors.Neon, R.string.transfer_connecting)
-                TransferPhase.WAITING_ACCEPT -> Triple(Icons.Filled.Wifi, NovaroColors.Neon, R.string.transfer_waiting_accept)
-                else -> Triple(Icons.Filled.Wifi, NovaroColors.Neon, R.string.transfer_in_progress)
+                TransferPhase.DONE -> Triple(Icons.Filled.CheckCircle, MaterialTheme.colorScheme.primary, R.string.transfer_done)
+                TransferPhase.FAILED -> Triple(Icons.Filled.Error, MaterialTheme.colorScheme.error, R.string.transfer_failed)
+                TransferPhase.CANCELLED -> Triple(Icons.Filled.Error, MaterialTheme.colorScheme.tertiary, R.string.transfer_cancelled)
+                TransferPhase.PREPARING -> Triple(Icons.Filled.Wifi, MaterialTheme.colorScheme.primary, R.string.transfer_preparing)
+                TransferPhase.CONNECTING -> Triple(Icons.Filled.Wifi, MaterialTheme.colorScheme.primary, R.string.transfer_connecting)
+                TransferPhase.WAITING_ACCEPT -> Triple(Icons.Filled.Wifi, MaterialTheme.colorScheme.primary, R.string.transfer_waiting_accept)
+                else -> Triple(Icons.Filled.Wifi, MaterialTheme.colorScheme.primary, R.string.transfer_in_progress)
             }
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(56.dp))
             Spacer(Modifier.size(12.dp))
             Text(stringResource(titleRes), style = MaterialTheme.typography.headlineMedium)
             if (state.peerName.isNotBlank()) {
                 Spacer(Modifier.size(4.dp))
-                Text(state.peerName, color = NovaroColors.TextSecondary)
+                Text(state.peerName, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (state.error != null) {
                 Spacer(Modifier.size(10.dp))
-                Text(state.error, color = NovaroColors.Error)
+                Text(state.error, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.size(22.dp))
 
@@ -654,43 +681,45 @@ fun TransferScreen(
                     "${(progress.fraction * 100).toInt()}%",
                     fontSize = 40.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NovaroColors.Neon,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.size(10.dp))
                 LinearProgressIndicator(
                     progress = { progress.fraction },
                     modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = NovaroColors.Neon,
-                    trackColor = NovaroColors.SurfaceVariant,
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
                 Spacer(Modifier.size(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
                         "${Format.size(progress.completedBytes)} / ${Format.size(progress.totalBytes)}",
-                        color = NovaroColors.TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         "${stringResource(R.string.transfer_speed)}: ${Format.speed(progress.speedBytesPerSecond)}",
-                        color = NovaroColors.TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
                         "${stringResource(R.string.transfer_eta)}: ${Format.eta(progress.etaSeconds)}",
-                        color = NovaroColors.TextSecondary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else if (state.isActive) {
-                CircularProgressIndicator(color = NovaroColors.Neon)
+                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
             }
 
             Spacer(Modifier.size(20.dp))
+            }
+          }
             val names = if (state.files.isNotEmpty()) state.files.map { it.name } else state.pickedNames
-            names.forEachIndexed { index, name ->
+            itemsIndexed(names, key = { index, _ -> index }) { index, name ->
                 val result = state.results[index]
                 val fileProgress = progress?.perFileCompleted?.get(index)
                 val fileSize = state.files.getOrNull(index)?.size
                 Surface(
-                    color = NovaroColors.Surface,
-                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 ) {
                     Row(
@@ -699,12 +728,12 @@ fun TransferScreen(
                     ) {
                         when {
                             result?.ok == true ->
-                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = NovaroColors.Neon)
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             result != null ->
-                                Icon(Icons.Filled.Error, contentDescription = null, tint = NovaroColors.Error)
+                                Icon(Icons.Filled.Error, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                             else ->
                                 CircularProgressIndicator(
-                                    color = NovaroColors.Neon,
+                                    color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp),
                                     strokeWidth = 2.dp,
                                 )
@@ -721,7 +750,7 @@ fun TransferScreen(
                             if (detail.isNotBlank()) {
                                 Text(
                                     detail,
-                                    color = NovaroColors.TextSecondary,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2,
                                 )
@@ -731,6 +760,8 @@ fun TransferScreen(
                 }
             }
 
+          item {
+            Column(Modifier.fillMaxWidth()) {
             Spacer(Modifier.size(22.dp))
             if (state.isActive) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -751,7 +782,7 @@ fun TransferScreen(
                 Spacer(Modifier.size(12.dp))
                 Text(
                     stringResource(R.string.transfer_resume_note),
-                    color = NovaroColors.TextSecondary,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
@@ -766,6 +797,8 @@ fun TransferScreen(
                 }
             }
             Spacer(Modifier.size(28.dp))
+            }
+          }
         }
     }
 }
@@ -780,16 +813,23 @@ fun QrScannerView(onResult: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var delivered by remember { mutableStateOf(false) }
     AndroidView(
-        modifier = modifier.background(NovaroColors.Surface),
+        modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerLow),
         factory = { ctx ->
             val textureView = TextureView(ctx)
             val thread = HandlerThread("novaro-qr").apply { start() }
             val handler = Handler(thread.looper)
             var cameraDevice: CameraDevice? = null
+            var captureSession: CameraCaptureSession? = null
+            var previewSurface: Surface? = null
             var imageReader: ImageReader? = null
+            @Volatile var closed = false
+            var lastDecodeAt = 0L
 
             fun closeAll() {
+                closed = true
+                runCatching { captureSession?.close() }
                 runCatching { cameraDevice?.close() }
+                runCatching { previewSurface?.release() }
                 runCatching { imageReader?.close() }
                 runCatching { thread.quitSafely() }
             }
@@ -810,7 +850,12 @@ fun QrScannerView(onResult: (String) -> Unit, modifier: Modifier = Modifier) {
                             val image = runCatching { r.acquireLatestImage() }.getOrNull()
                                 ?: return@setOnImageAvailableListener
                             try {
-                                if (delivered) return@setOnImageAvailableListener
+                                if (delivered || closed) return@setOnImageAvailableListener
+                                // Throttle decode to ~8 fps; full-rate ZXing
+                                // burns CPU/battery for no benefit.
+                                val now = System.currentTimeMillis()
+                                if (now - lastDecodeAt < 120) return@setOnImageAvailableListener
+                                lastDecodeAt = now
                                 val plane = image.planes[0]
                                 val buffer = plane.buffer
                                 val bytes = ByteArray(buffer.remaining())
@@ -823,7 +868,7 @@ fun QrScannerView(onResult: (String) -> Unit, modifier: Modifier = Modifier) {
                                 val result = runCatching { reader2.decode(bitmap) }.getOrNull()
                                 if (result != null && result.text.startsWith("novaro://")) {
                                     delivered = true
-                                    textureView.post { onResult(result.text) }
+                                    textureView.post { if (!closed) onResult(result.text) }
                                 }
                             } catch (_: Exception) {
                                 // Frame not decodable; wait for the next one.
@@ -834,16 +879,26 @@ fun QrScannerView(onResult: (String) -> Unit, modifier: Modifier = Modifier) {
 
                         manager.openCamera(cameraId, object : CameraDevice.StateCallback() {
                             override fun onOpened(camera: CameraDevice) {
+                                if (closed) {
+                                    runCatching { camera.close() }
+                                    return
+                                }
                                 cameraDevice = camera
-                                val previewSurface = Surface(surface)
-                                val targets = listOf(previewSurface, reader.surface)
+                                val ps = Surface(surface)
+                                previewSurface = ps
+                                val targets = listOf(ps, reader.surface)
                                 val sessionCallback = object : CameraCaptureSession.StateCallback() {
                                     override fun onConfigured(session: CameraCaptureSession) {
+                                        captureSession = session
+                                        if (closed) {
+                                            runCatching { session.close() }
+                                            return
+                                        }
                                         runCatching {
                                             val request = camera.createCaptureRequest(
                                                 CameraDevice.TEMPLATE_PREVIEW
                                             ).apply {
-                                                addTarget(previewSurface)
+                                                addTarget(ps)
                                                 addTarget(reader.surface)
                                                 set(
                                                     CaptureRequest.CONTROL_AF_MODE,
@@ -856,6 +911,7 @@ fun QrScannerView(onResult: (String) -> Unit, modifier: Modifier = Modifier) {
 
                                     override fun onConfigureFailed(session: CameraCaptureSession) {}
                                 }
+                                runCatching {
                                 if (Build.VERSION.SDK_INT >= 28) {
                                     camera.createCaptureSession(
                                         android.hardware.camera2.params.SessionConfiguration(
@@ -870,6 +926,7 @@ fun QrScannerView(onResult: (String) -> Unit, modifier: Modifier = Modifier) {
                                 } else {
                                     @Suppress("DEPRECATION")
                                     camera.createCaptureSession(targets, sessionCallback, handler)
+                                }
                                 }
                             }
 

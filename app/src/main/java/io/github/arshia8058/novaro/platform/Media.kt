@@ -134,7 +134,7 @@ object MediaRepository {
     )
 
     /** Thumbnail via the official API 29+ loader; null on older versions/failure. */
-    fun loadThumbnail(context: Context, uri: Uri, sizePx: Int = 240): Bitmap? {
+    fun loadThumbnail(context: Context, uri: Uri, sizePx: Int = 128): Bitmap? {
         if (Build.VERSION.SDK_INT < 29) return null
         return runCatching {
             context.contentResolver.loadThumbnail(uri, Size(sizePx, sizePx), null)
@@ -160,7 +160,7 @@ object MediaRepository {
             }
         }
         val resolvedName = name
-            ?: DocumentFile.fromSingleUri(context, uri)?.name
+            ?: runCatching { DocumentFile.fromSingleUri(context, uri)?.name }.getOrNull()
             ?: uri.lastPathSegment?.substringAfterLast('/')
             ?: return null
         if (size < 0) {
