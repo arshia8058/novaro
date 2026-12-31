@@ -822,7 +822,7 @@ fun QrScannerView(onResult: (String) -> Unit, modifier: Modifier = Modifier) {
             var captureSession: CameraCaptureSession? = null
             var previewSurface: Surface? = null
             var imageReader: ImageReader? = null
-            @Volatile var closed = false
+            var closed = false
             var lastDecodeAt = 0L
 
             fun closeAll() {
