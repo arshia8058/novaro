@@ -166,10 +166,11 @@ private fun ReceiveScreenContent(
                                 QrCodes.bitmap(payload)
                             }
                     }
-                    if (qrBitmap != null) {
+                    val qr = qrBitmap
+                    if (qr != null) {
                         Surface(color = androidx.compose.ui.graphics.Color.White, shape = RoundedCornerShape(12.dp)) {
                             Image(
-                                bitmap = qrBitmap.asImageBitmap(),
+                                bitmap = qr.asImageBitmap(),
                                 contentDescription = null,
                                 modifier = Modifier.size(240.dp).padding(12.dp),
                             )

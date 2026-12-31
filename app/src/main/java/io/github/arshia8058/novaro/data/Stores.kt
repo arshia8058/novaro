@@ -85,6 +85,7 @@ class HistoryStore(context: Context) {
     companion object {
         // Shared across instances: transfer thread and UI both write history.
         private val lock = Any()
+        private const val MAX_ENTRIES = 500
     }
 
     fun load(): List<HistoryEntry> = synchronized(lock) {
@@ -158,10 +159,6 @@ class HistoryStore(context: Context) {
     }
 
     fun clear() = synchronized(lock) { runCatching { file.delete() } }
-
-    companion object {
-        private const val MAX_ENTRIES = 500
-    }
 }
 
 object Format {
